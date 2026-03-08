@@ -1,0 +1,20 @@
+{
+  "name": "cdp-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome DevTools Protocol relay: extension + WebSocket server bridge",
+  "scripts": {
+    "dev": "tsx watch server/src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node server/dist/index.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/ws": "^8.5.12",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.0"
+  }
+}

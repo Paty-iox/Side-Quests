@@ -1,0 +1,4 @@
+{
+  "name": "cdp-relay-browser",
+  "description": "Control Chrome tabs via CDP relay using natural language"
+}

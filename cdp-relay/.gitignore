@@ -1,0 +1,7 @@
+node_modules/
+dist/
+server/dist/
+server/data/
+mcp-server/dist/
+*.log
+.DS_Store
