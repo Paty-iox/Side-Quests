@@ -1,6 +1,6 @@
-# Cool Stuff
+# Side Quests
 
-Personal projects and experiments.
+Personal projects and experiments outside of work.
 
 ---
 
