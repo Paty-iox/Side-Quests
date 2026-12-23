@@ -1,6 +1,6 @@
 {
   "name": "cdp-relay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Chrome DevTools Protocol relay: extension + WebSocket server bridge",
   "scripts": {

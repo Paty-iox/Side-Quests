@@ -15,7 +15,7 @@ Gives Claude Code full browser control — navigate pages, click elements, fill 
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.11+
 - Chrome 118+
 
 ### 1. Install dependencies

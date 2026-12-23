@@ -1,7 +1,13 @@
 import WebSocket from 'ws';
-import { readFileSync } from 'fs';
+import { readFileSync, existsSync } from 'fs';
+import { join } from 'path';
 
-const TOKEN = readFileSync('/Users/p/Projects/cdp-relay/server/data/token.txt', 'utf-8').trim();
+const TOKEN_FILE = join(__dirname, '..', 'server', 'data', 'token.txt');
+if (!existsSync(TOKEN_FILE)) {
+  console.error('Token file not found. Start the relay server first: run "npm run dev" from the cdp-relay folder.');
+  process.exit(1);
+}
+const TOKEN = readFileSync(TOKEN_FILE, 'utf-8').trim();
 const ws = new WebSocket('ws://127.0.0.1:18892/ws?role=client');
 
 let msgId = 0;

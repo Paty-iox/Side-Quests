@@ -11,7 +11,7 @@ You have access to browser control tools through the CDP Relay MCP server. These
 ## Setup Check
 
 First, call `browser_status` to verify the relay server is running and the Chrome extension is connected. If it's not connected:
-1. The relay server may need to be started: `cd /Users/p/Projects/cdp-relay && npm run dev`
+1. The relay server may need to be started: run `npm run dev` from the `cdp-relay` folder
 2. The Chrome extension "CDP Relay Provider" must be loaded and connected
 
 ## Available Tools
