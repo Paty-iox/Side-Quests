@@ -26,26 +26,28 @@ async function initialize() {
   if (stored.token) state.config.token = stored.token;
   if (stored.autoReconnect !== undefined) state.config.autoReconnect = stored.autoReconnect;
 
-  // Recover attached tabs from chrome.debugger
-  try {
-    const targets = await chrome.debugger.getTargets();
-    for (const target of targets) {
-      if (target.attached && target.tabId) {
-        state.attachedTabs.set(target.tabId, { title: target.title || '', url: target.url || '' });
-        chrome.action.setBadgeText({ text: 'CDP', tabId: target.tabId });
-        chrome.action.setBadgeBackgroundColor({ color: '#4CAF50', tabId: target.tabId });
+  // Delay debugger recovery — give Chrome time to fully initialize
+  setTimeout(async () => {
+    try {
+      const targets = await chrome.debugger.getTargets();
+      for (const target of targets) {
+        if (target.attached && target.tabId) {
+          state.attachedTabs.set(target.tabId, { title: target.title || '', url: target.url || '' });
+          chrome.action.setBadgeText({ text: 'CDP', tabId: target.tabId });
+          chrome.action.setBadgeBackgroundColor({ color: '#4CAF50', tabId: target.tabId });
+        }
       }
+    } catch (e) {
+      console.warn('Could not recover debugger targets:', e);
     }
-  } catch (e) {
-    console.warn('Could not recover debugger targets:', e);
-  }
+  }, 2000);
 
   // Set up reconnection
   reconnect.init(connect);
 
-  // Auto-connect if token is configured
+  // Delay auto-connect — don't hit the relay immediately on startup
   if (state.config.token) {
-    connect();
+    setTimeout(() => connect(), 3000);
   }
 }
 

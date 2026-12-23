@@ -27,8 +27,8 @@ export function schedule() {
     if (connectFn) connectFn();
   }, delay);
 
-  // Alarm as fallback (minimum 1 minute granularity in Chrome, but better than nothing)
-  chrome.alarms.create(ALARM_NAME, { delayInMinutes: Math.max(delay / 60000, 0.1) });
+  // Alarm as fallback — Chrome MV3 minimum is 0.5 minutes (30s)
+  chrome.alarms.create(ALARM_NAME, { delayInMinutes: Math.max(delay / 60000, 0.5) });
 }
 
 export function reset() {
