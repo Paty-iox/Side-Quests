@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch server/src/index.ts",
     "build": "tsc -p tsconfig.json",
-    "start": "node server/dist/index.js"
+    "start": "node server/dist/index.js",
+    "test": "tsx --test server/test/relay.test.ts"
   },
   "dependencies": {
     "ws": "^8.18.0"

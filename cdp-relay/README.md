@@ -107,7 +107,7 @@ WebSocket hub that routes messages between the extension (provider) and MCP clie
 
 - Token-based authentication (auto-generated on first run, stored in `server/data/token.txt`)
 - Heartbeat monitoring (20s ping interval)
-- Message correlation via `pendingCommands` map (messageId → clientId)
+- Several clients at once: the relay forwards each command under an id of its own, so every answer goes back to the client that asked
 - Health check endpoint at `GET http://127.0.0.1:18892/health`
 
 ### MCP Server (`mcp-server/`)
@@ -151,6 +151,7 @@ cdp-relay/
 │   ├── options.html/js  Settings (URL, token)
 │   └── lib/             Keepalive, reconnect, protocol helpers
 ├── server/              Relay server
+│   ├── test/            Tests of the message routing (`npm test`)
 │   └── src/
 │       ├── index.ts     HTTP + WebSocket server
 │       ├── relay.ts     Message routing
