@@ -138,7 +138,18 @@ All communication uses JSON over WebSocket.
 
 | Environment Variable | Default | Description |
 |---------------------|---------|-------------|
-| `CDP_RELAY_PORT` | `18892` | Relay server port |
+| `CDP_RELAY_PORT` | `18892` | Port of the relay server, also used by the MCP server |
+| `CDP_RELAY_URL` | `ws://127.0.0.1:<port>/ws` | Relay address for the MCP server, instead of the one with `CDP_RELAY_PORT` |
+
+To use another port, set `CDP_RELAY_PORT` for the relay server and in the `env` of the MCP settings, and change the relay URL in the extension options:
+
+```json
+"cdp-relay-browser": {
+  "command": "node",
+  "args": ["/path/to/cdp-relay/mcp-server/dist/index.js"],
+  "env": { "CDP_RELAY_PORT": "19000" }
+}
+```
 
 ## Project Structure
 
