@@ -1,4 +1,5 @@
 import type { WebSocket } from 'ws';
+import { randomUUID } from 'crypto';
 import { createConnection, send, sendError } from './connection.js';
 import { generateNonce, validateToken } from './auth.js';
 import type {
@@ -19,8 +20,10 @@ const MAX_MESSAGE_SIZE = 1_048_576; // 1MB
 let provider: Connection | null = null;
 const clients = new Map<string, Connection>();
 
-// messageId -> clientConnectionId (for routing CDP responses back)
-const pendingCommands = new Map<string, string>();
+type PendingCommand = { clientId: string; messageId: string; timer: NodeJS.Timeout };
+
+// The relay's own id -> who asked, and under which id. Clients count their ids separately, so two of them can use the same one
+const pendingCommands = new Map<string, PendingCommand>();
 
 export function handleNewConnection(ws: WebSocket, role: string | null): void {
   const conn = createConnection(ws);
@@ -183,24 +186,32 @@ function forwardToProvider(conn: Connection, msg: RelayMessage): void {
     sendError(conn, ErrorCodes.PROVIDER_OFFLINE, 'No provider connected', msg.id, msg.type);
     return;
   }
-  // Tag the message ID so we can route the response back
-  if (msg.id) {
-    pendingCommands.set(msg.id, conn.id);
-
-    // Timeout for non-CDP commands forwarded to provider (same as CDP timeout)
-    setTimeout(() => {
-      if (pendingCommands.has(msg.id!)) {
-        logger.warn('Provider command timeout', { id: msg.id, type: msg.type });
-        pendingCommands.delete(msg.id!);
-        const client = clients.get(conn.id);
-        if (client) {
-          sendError(client, ErrorCodes.CDP_TIMEOUT, `No response from provider for ${msg.type}`, msg.id, msg.type);
-        }
-      }
-    }, CDP_TIMEOUT_MS);
-  }
   logger.info('Forwarding to provider', { id: msg.id, type: msg.type });
-  send(provider, msg);
+  if (msg.id) {
+    sendPending(provider, conn, msg, msg.id, `No response from provider for ${msg.type}`);
+  } else {
+    send(provider, msg);
+  }
+}
+
+function sendPending(to: Connection, from: Connection, msg: RelayMessage, messageId: string, timeoutMessage: string): void {
+  const relayId = randomUUID();
+  const timer = setTimeout(() => {
+    pendingCommands.delete(relayId);
+    logger.warn('Provider command timeout', { id: messageId, type: msg.type });
+    sendError(from, ErrorCodes.CDP_TIMEOUT, timeoutMessage, messageId, msg.type);
+  }, CDP_TIMEOUT_MS);
+  pendingCommands.set(relayId, { clientId: from.id, messageId, timer });
+  send(to, { ...msg, id: relayId });
+}
+
+function takePending(relayId: string): PendingCommand | undefined {
+  const pending = pendingCommands.get(relayId);
+  if (pending) {
+    clearTimeout(pending.timer);
+    pendingCommands.delete(relayId);
+  }
+  return pending;
 }
 
 function handleCdpCommand(conn: Connection, msg: CdpCommand): void {
@@ -214,19 +225,7 @@ function handleCdpCommand(conn: Connection, msg: CdpCommand): void {
     return;
   }
 
-  pendingCommands.set(msg.id, conn.id);
-  send(provider, msg);
-
-  // Timeout for unresponsive provider
-  setTimeout(() => {
-    if (pendingCommands.has(msg.id!)) {
-      pendingCommands.delete(msg.id!);
-      const client = clients.get(conn.id);
-      if (client) {
-        sendError(client, ErrorCodes.CDP_TIMEOUT, `No response for command ${msg.method}`, msg.id, msg.type);
-      }
-    }
-  }, CDP_TIMEOUT_MS);
+  sendPending(provider, conn, msg, msg.id, `No response for command ${msg.method}`);
 }
 
 function handleCdpSubscribe(conn: Connection, msg: CdpSubscribe): void {
@@ -236,11 +235,10 @@ function handleCdpSubscribe(conn: Connection, msg: CdpSubscribe): void {
   }
   conn.subscriptions.get(tabId)!.add(domain);
 
-  // Forward domain enable to provider
+  // Forward domain enable to provider, without an id because the client gets its answer below
   if (provider && provider.authenticated) {
     send(provider, {
       type: 'cdp:command',
-      id: msg.id,
       tabId,
       method: `${domain}.enable`,
       params: {},
@@ -252,11 +250,10 @@ function handleCdpSubscribe(conn: Connection, msg: CdpSubscribe): void {
 
 function handleCdpResponse(msg: CdpResponse): void {
   if (!msg.id) return;
-  const clientId = pendingCommands.get(msg.id);
-  if (!clientId) return;
-  pendingCommands.delete(msg.id);
-  const client = clients.get(clientId);
-  if (client) send(client, msg);
+  const pending = takePending(msg.id);
+  if (!pending) return;
+  const client = clients.get(pending.clientId);
+  if (client) send(client, { ...msg, id: pending.messageId });
 }
 
 function handleCdpEvent(msg: CdpEvent): void {
@@ -274,18 +271,18 @@ function routeResponseToClient(msg: RelayMessage): void {
     logger.warn('Response without id, cannot route', { type: msg.type });
     return;
   }
-  const clientId = pendingCommands.get(msg.id);
-  if (!clientId) {
+  const pending = takePending(msg.id);
+  if (!pending) {
     logger.warn('No pending command for response', { id: msg.id, type: msg.type });
     return;
   }
-  pendingCommands.delete(msg.id);
+  const { clientId, messageId } = pending;
   const client = clients.get(clientId);
   if (client) {
-    logger.info('Routing response to client', { id: msg.id, type: msg.type, clientId });
-    send(client, msg);
+    logger.info('Routing response to client', { id: messageId, type: msg.type, clientId });
+    send(client, { ...msg, id: messageId });
   } else {
-    logger.warn('Client not found for response', { id: msg.id, type: msg.type, clientId });
+    logger.warn('Client not found for response', { id: messageId, type: msg.type, clientId });
   }
 }
 
@@ -304,19 +301,19 @@ function handleDisconnect(conn: Connection): void {
       sendError(client, ErrorCodes.PROVIDER_OFFLINE, 'Provider disconnected');
     }
     // Fail all pending commands
-    for (const [msgId, clientId] of pendingCommands) {
+    for (const relayId of [...pendingCommands.keys()]) {
+      const { clientId, messageId } = takePending(relayId)!;
       const client = clients.get(clientId);
       if (client) {
-        sendError(client, ErrorCodes.PROVIDER_OFFLINE, 'Provider disconnected', msgId);
+        sendError(client, ErrorCodes.PROVIDER_OFFLINE, 'Provider disconnected', messageId);
       }
     }
-    pendingCommands.clear();
   } else if (conn.role === 'client') {
     logger.info('Client disconnected', { id: conn.id });
     clients.delete(conn.id);
     // Clean up pending commands from this client
-    for (const [msgId, clientId] of pendingCommands) {
-      if (clientId === conn.id) pendingCommands.delete(msgId);
+    for (const [relayId, pending] of pendingCommands) {
+      if (pending.clientId === conn.id) takePending(relayId);
     }
   }
 }

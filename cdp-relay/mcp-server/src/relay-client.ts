@@ -1,9 +1,10 @@
 import WebSocket from 'ws';
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
-import { spawn, execSync } from 'child_process';
+import { spawn, execFileSync } from 'child_process';
 
-const RELAY_URL = process.env.CDP_RELAY_URL || 'ws://127.0.0.1:18892/ws';
+const RELAY_URL = process.env.CDP_RELAY_URL || `ws://127.0.0.1:${process.env.CDP_RELAY_PORT || '18892'}/ws`;
+const HEALTH_URL = new URL('/health', RELAY_URL.replace(/^ws/, 'http')).href;
 const PROJECT_DIR = join(import.meta.dirname, '..', '..');
 const TOKEN_FILE = join(PROJECT_DIR, 'server', 'data', 'token.txt');
 
@@ -26,7 +27,7 @@ function getToken(): string {
 
 function isServerRunning(): boolean {
   try {
-    execSync('curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18892/health', { timeout: 2000 });
+    execFileSync('curl', ['-s', '-o', '/dev/null', HEALTH_URL], { timeout: 2000 });
     return true;
   } catch {
     return false;
@@ -36,6 +37,7 @@ function isServerRunning(): boolean {
 function startServer(): void {
   const child = spawn('npm', ['run', 'dev'], {
     cwd: PROJECT_DIR,
+    env: { ...process.env, CDP_RELAY_PORT: new URL(RELAY_URL).port },
     detached: true,
     stdio: 'ignore',
   });

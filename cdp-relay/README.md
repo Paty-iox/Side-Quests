@@ -107,7 +107,7 @@ WebSocket hub that routes messages between the extension (provider) and MCP clie
 
 - Token-based authentication (auto-generated on first run, stored in `server/data/token.txt`)
 - Heartbeat monitoring (20s ping interval)
-- Message correlation via `pendingCommands` map (messageId → clientId)
+- Several clients at once: the relay forwards each command under an id of its own, so every answer goes back to the client that asked
 - Health check endpoint at `GET http://127.0.0.1:18892/health`
 
 ### MCP Server (`mcp-server/`)
@@ -138,7 +138,18 @@ All communication uses JSON over WebSocket.
 
 | Environment Variable | Default | Description |
 |---------------------|---------|-------------|
-| `CDP_RELAY_PORT` | `18892` | Relay server port |
+| `CDP_RELAY_PORT` | `18892` | Port of the relay server, also used by the MCP server |
+| `CDP_RELAY_URL` | `ws://127.0.0.1:<port>/ws` | Relay address for the MCP server, instead of the one with `CDP_RELAY_PORT` |
+
+To use another port, set `CDP_RELAY_PORT` for the relay server and in the `env` of the MCP settings, and change the relay URL in the extension options:
+
+```json
+"cdp-relay-browser": {
+  "command": "node",
+  "args": ["/path/to/cdp-relay/mcp-server/dist/index.js"],
+  "env": { "CDP_RELAY_PORT": "19000" }
+}
+```
 
 ## Project Structure
 
@@ -151,6 +162,7 @@ cdp-relay/
 │   ├── options.html/js  Settings (URL, token)
 │   └── lib/             Keepalive, reconnect, protocol helpers
 ├── server/              Relay server
+│   ├── test/            Tests of the message routing (`npm test`)
 │   └── src/
 │       ├── index.ts     HTTP + WebSocket server
 │       ├── relay.ts     Message routing
